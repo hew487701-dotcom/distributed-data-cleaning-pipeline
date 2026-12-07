@@ -186,7 +186,7 @@ def benchmark_index_vs_bruteforce(n_docs: int = 3000) -> None:
     print("=== SimHash + 鸽巢原理 4 段索引性能报告 ===")
     print(f"样本规模         : {len(dataset)} 篇（{n_docs} 篇独立长文 + {len(near_dups)} 篇末尾加广告近重复）")
     print(f"指纹计算耗时     : {t_fp:.3f} s")
-    print(f"精确 set 拦截数  : 0 篇（全部漏放！）")
+    print("精确 set 拦截数  : 0 篇（全部漏放！）")
     print(f"SimHash 拦截数   : {dup_idx} / {len(near_dups)} 篇（近重复召回率 {recall:.1f}%，与暴力法 100% 一致）")
     print(f"查重阶段 O(N^2)  : {t_brute:.4f} s")
     print(f"查重阶段 4段索引 : {t_index:.4f} s | 纯查重提速: {t_brute / t_index:.1f}x")
