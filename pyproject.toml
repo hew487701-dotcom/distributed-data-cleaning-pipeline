@@ -1,5 +1,5 @@
 [project]
-name = "oppo-data-pipeline-project"
+name = "distributed-data-cleaning-pipeline"
 version = "0.1.0"
 description = "面向多源非结构化与半结构化数据的分布式清洗、质量隔离与自动化调度管道（Python + 正则 + Hadoop + PySpark + Bash）"
 readme = "README.md"
@@ -9,3 +9,21 @@ dependencies = [
     "pandas>=2.2.0",
     "pyspark==3.5.5",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.8.0",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

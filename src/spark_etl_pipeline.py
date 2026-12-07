@@ -113,7 +113,7 @@ def main() -> None:
 
     spark = (
         SparkSession.builder
-        .appName("OPPO-Distributed-Data-Pipeline")
+        .appName("Distributed-Data-Cleaning-Pipeline")
         .master("local[*]")
         .config("spark.sql.shuffle.partitions", "4")
         .getOrCreate()

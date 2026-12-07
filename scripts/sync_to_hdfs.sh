@@ -11,11 +11,11 @@ docker cp "${PROJECT_ROOT}/data/raw/nested_events.jsonl" "${CONTAINER_NAME}:/tmp
 
 docker exec "${CONTAINER_NAME}" bash -c "
   set -euo pipefail
-  hdfs dfs -mkdir -p /oppo_pipeline/raw
-  hdfs dfs -put -f /tmp/server_messy.txt /oppo_pipeline/raw/
-  hdfs dfs -put -f /tmp/nested_events.jsonl /oppo_pipeline/raw/
+  hdfs dfs -mkdir -p /data_pipeline/raw
+  hdfs dfs -put -f /tmp/server_messy.txt /data_pipeline/raw/
+  hdfs dfs -put -f /tmp/nested_events.jsonl /data_pipeline/raw/
   echo '=== HDFS 原始层文件清单 ==='
-  hdfs dfs -ls -h /oppo_pipeline/raw
-  hdfs dfs -du -h /oppo_pipeline/raw
+  hdfs dfs -ls -h /data_pipeline/raw
+  hdfs dfs -du -h /data_pipeline/raw
 "
 echo "[OK] HDFS 数据同步与核验完成！"

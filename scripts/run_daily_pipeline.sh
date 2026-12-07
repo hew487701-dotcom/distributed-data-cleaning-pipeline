@@ -32,18 +32,22 @@ if [[ ! -f "${PROJECT_ROOT}/data/raw/server_messy.txt" ]]; then
 fi
 
 # 3. 执行单机多源清洗（JSONL 隔离 + Excel Pandas 清洗 + 多进程压测）
-log "Step 1/3: 运行 Python 单机流式与多源清洗..."
+log "Step 1/4: 运行 Python 单机流式与多源清洗..."
 uv run src/python_stream_cleaner.py --workers 4 2>&1 | tee -a "$LOG_FILE"
 
 # 4. 通过 spark-submit 提交 PySpark 分布式 ETL 与加盐调优管道
-log "Step 2/3: 通过 spark-submit 提交 PySpark 分布式清洗与 Parquet 落地..."
+log "Step 2/4: 通过 spark-submit 提交 PySpark 分布式清洗与 Parquet 落地..."
 PYSPARK_PYTHON="${PROJECT_ROOT}/.venv/bin/python" uv run spark-submit \
     --master "local[*]" \
     --driver-memory 2g \
     src/spark_etl_pipeline.py 2>&1 | tee -a "$LOG_FILE"
 
-# 5. 产物按日期归档并自动清理 7 天前旧归档
-log "Step 3/3: 归档数仓产物并清理 7 天前过期归档..."
+# 5. 数据质量门禁检查（不通过将自动中止流水线，严禁脏数据归档！）
+log "Step 3/4: 执行数据质量门禁检查 (Data Quality Gate)..."
+uv run src/data_quality.py 2>&1 | tee -a "$LOG_FILE"
+
+# 6. 产物按日期归档并自动清理 7 天前旧归档
+log "Step 4/4: 归档数仓产物并清理 7 天前过期归档..."
 RUN_TAG=$(date '+%Y%m%d_%H%M%S')
 ARCHIVE_FILE="${ARCHIVE_DIR}/warehouse_${RUN_TAG}.tar.gz"
 tar -czf "$ARCHIVE_FILE" -C "${PROJECT_ROOT}/data" warehouse clean

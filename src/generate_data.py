@@ -17,13 +17,13 @@ RAW_DIR.mkdir(parents=True, exist_ok=True)
 def gen_messy_txt(n_lines: int = 50_000) -> None:
     path = RAW_DIR / "server_messy.txt"
     templates = [
-        "2026-12-07 {t} | INFO | user={u} | phone={p} | email={e} | content=<div>欢迎访问 https://www.oppo.com/cn/ 了解新款手机</div>",
+        "2026-12-07 {t} | INFO | user={u} | phone={p} | email={e} | content=<div>欢迎访问 https://www.example.com/news/ 查看最新技术文档</div>",
         "2026-12-07 {t} | WARN | user={u} | phone={p} | email={e} | content=用户反馈<br/>App 启动稍慢，联系邮箱 {e}",
-        "2026-12-07 {t} | ERROR | user={u} | phone={p} | email={e} | content=<script>bad()</script>解析失败：timeout=3200ms URL=http://api.internal.oppo/v1/sync?token=abc123",
+        "2026-12-07 {t} | ERROR | user={u} | phone={p} | email={e} | content=<script>bad()</script>解析失败：timeout=3200ms URL=http://api.internal.service/v1/sync?token=abc123",
         "   ",
         "###BROKEN_RECORD_NO_DELIMITER###",
     ]
-    domains = ["qq.com", "163.com", "oppo.com", "gmail.com"]
+    domains = ["qq.com", "163.com", "example.com", "gmail.com"]
     prefixes = ["138", "139", "150", "177", "186", "199"]
 
     with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -54,7 +54,7 @@ def gen_messy_txt(n_lines: int = 50_000) -> None:
 def gen_messy_jsonl(n_lines: int = 10_000) -> None:
     path = RAW_DIR / "nested_events.jsonl"
     cities = ["深圳", "东莞", "成都", "上海", "北京", None, ""]
-    devices = ["Find X8", "Reno 13", "OnePlus 13", "K12", "unknown"]
+    devices = ["Phone-Pro", "Phone-Air", "Phone-Max", "Pad-11", "unknown"]
 
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         for i in range(1, n_lines + 1):
@@ -70,13 +70,13 @@ def gen_messy_jsonl(n_lines: int = 10_000) -> None:
                 },
                 "device": {
                     "model": random.choice(devices),
-                    "os_ver": random.choice(["ColorOS 15", "ColorOS 14", "Android 15", ""]),
+                    "os_ver": random.choice(["MobileOS 15", "MobileOS 14", "Android 15", ""]),
                 },
                 "metrics": {
                     "duration_ms": random.choice([random.randint(10, 5000), -100, "N/A", None]),
                 },
                 "raw_text": random.choice([
-                    "  OPPO 拍照效果很清晰！  ",
+                    "  新版本系统流畅度和拍照效果都很不错！  ",
                     "<p>系统更新后续航提升了 20%</p>",
                     "联系手机号 13987654321 反馈闪退问题",
                     "",
@@ -91,7 +91,7 @@ def gen_messy_jsonl(n_lines: int = 10_000) -> None:
 
 def gen_messy_excel(n_rows: int = 3_000) -> None:
     path = RAW_DIR / "user_orders.xlsx"
-    products = ["Find X8 Pro", "Reno 13", "Enco X3", "Watch X", "Pad 3 Pro"]
+    products = ["Phone-Pro", "Phone-Air", "Earbuds-X", "SmartWatch-2", "Tablet-Pro"]
     channels = ["官网", "京东", "天猫", "线下门店", " 官网 ", "jd", None]
 
     rows = []
