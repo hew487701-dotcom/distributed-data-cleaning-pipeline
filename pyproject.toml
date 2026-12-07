@@ -1,0 +1,11 @@
+[project]
+name = "oppo-data-pipeline-project"
+version = "0.1.0"
+description = "面向多源非结构化与半结构化数据的分布式清洗、质量隔离与自动化调度管道（Python + 正则 + Hadoop + PySpark + Bash）"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "openpyxl>=3.1.5",
+    "pandas>=2.2.0",
+    "pyspark==3.5.5",
+]

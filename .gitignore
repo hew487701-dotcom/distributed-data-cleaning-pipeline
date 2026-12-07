@@ -1,0 +1,14 @@
+# Python / uv
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Generated datasets, warehouse outputs & runtime logs
+data/
+logs/
+
+# IDE / OS
+.vscode/
+.DS_Store
+Thumbs.db
