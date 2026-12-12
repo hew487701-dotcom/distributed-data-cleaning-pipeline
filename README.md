@@ -1,80 +1,97 @@
-# 面向多源非结构化/半结构化数据的分布式清洗与自动化调度管道
+# Distributed Data Cleaning & Warehouse Pipeline
 
-本项目是一套端到端的数据工程实践项目，覆盖 **多源脏数据生成（TXT / JSONL / Excel） → Python 流式与多进程清洗 → PySpark 分布式 ETL 与性能调优 → Parquet 分区数仓落地 → Hadoop HDFS 存储管理 → Bash + Crontab 无人值守调度** 完整链路。
+面向多源非结构化/半结构化数据的端到端数据清洗、语料质量过滤、分布式离线数仓与自动化调度工程项目（Python + 正则 + SimHash + PySpark + Hadoop HDFS + Bash + GitHub Actions CI）。
 
 ---
 
-## 一、 系统架构
+## 一、 系统架构全景
 
 ```text
-[多源原始数据: TXT日志 / 嵌套JSONL / 脏Excel]
-                    │
-                    ▼
-        ┌───────────────────────┐
-        │   Hadoop HDFS 原始层   │  (hdfs dfs 归档与副本管理)
-        └───────────┬───────────┘
-                    │
-      ┌─────────────┴─────────────┐
-      ▼                           ▼
-[单机轻量清洗引擎]          [分布式 PySpark ETL 引擎]
-• 生成器 yield 流式防OOM     • 分布式正则提取 & 隐私脱敏
-• 预编译命名正则提取         • 脏数据隔离 (Good / Dead-Letter)
-• ProcessPoolExecutor       • 两阶段加盐 (Salting) 治数据倾斜
-  分块多进程加速 (3.57x)     • BroadcastHashJoin 消灭小表Shuffle
-                            • Spark SQL 质量统计
-                            • coalesce 合并小文件 -> Parquet分区存储
-                    │
-                    ▼
-        ┌───────────────────────┐
-        │  Bash + Crontab 调度层 │  (set -euo pipefail / 磁盘熔断 / 留存率日志 / 7天旧包清理)
-        └───────────────────────┘
+[多源原始数据: TXT日志 / 嵌套JSONL / 脏Excel / 开源长文本语料]
+                          │
+                          ▼
+              ┌───────────────────────┐
+              │   Hadoop HDFS 原始层   │  (hdfs dfs 归档、多副本与块分布管理)
+              └───────────┬───────────┘
+                          │
+         ┌────────────────┴────────────────┐
+         ▼                                 ▼
+[Python 高效清洗与语料质量引擎]       [PySpark 分布式三层数仓引擎]
+• yield 流式读取防OOM (内存降>99%)    • ODS层: PERMISSIVE + _corrupt_record 坏行隔离
+• 预编译命名正则提取 & 隐私脱敏        • DWD层: 展平嵌套、正则脱敏、主键去重
+• ProcessPoolExecutor 分块并发(3.57x) • DWS层: 多表Join + BroadcastHashJoin + P95延迟
+• SimHash + 鸽巢4段索引近似去重(27.9x)• 动态分区幂等覆写 (partitionOverwriteMode=dynamic)
+• Gopher风格多维语料质量打分器         • 两阶段加盐 (Salting) 治热点Key倾斜
+                                     • coalesce合并小文件 -> Parquet分区压缩 (~88%)
+                          │
+                          ▼
+              ┌───────────────────────┐
+              │ Data Quality Gate 门禁 │  (零明文手机号泄露 / 主键唯一 / 空值率断言)
+              └───────────┬───────────┘
+                          │
+                          ▼
+              ┌───────────────────────┐
+              │ Bash + Crontab + CI   │  (set -euo pipefail / 磁盘熔断 / Ruff + pytest CI)
+              └───────────────────────┘
 ```
 
 ---
 
-## 二、 核心工程亮点与本地压测数据
+## 二、 核心工程模块与实测数据
 
-1. **多源脏数据清洗与隐私合规脱敏**
-   * 覆盖 `TXT` 文本日志、含损坏语法的嵌套 `JSONL`、含混合日期/脏价格的 `Excel (.xlsx)`；
-   * 使用预编译正则与非贪婪规则，实现 `<script>` 恶意代码段清除、HTML 标签剥离、URL 归一替换、手机号与正文隐藏邮箱脱敏，以及不合格记录的**死信隔离（Dead-Letter Quarantine）**。
-2. **单机内存安全与多核并发优化**
-   * 采用 `yield` 生成器流式读写（$O(1)$ 读取内存）+ 哈希 `set` $O(1)$ 保序去重；
-   * 采用 `ProcessPoolExecutor` + 10,000 行批次切块（Chunking）降低跨进程 IPC 开销，在 23.7 万行脏文本本地压测中，吞吐量由单进程 **9.6 万行/秒** 提升至多进程 **34.0 万行/秒（加速比 3.57x）**，同时实测验证了多核并发的边际收益递减特性。
-3. **PySpark 分布式处理与生产级调优**
-   * 清洗去重后按 `level` 分区落地为 **Parquet 列式存储**，本地实测存储体积由 **`8.2 MB` 压缩至 `964 KB`（压缩率 ~88%）**；
-   * 针对 50 万行含 80% 热点 Key 的严重倾斜场景，实现**两阶段加盐聚合（Salting）**打散单分区瓶颈，并完成结果精确性校验；
-   * 通过 **`F.broadcast()`** 将小维表广播至各 Executor，经 `.explain()` 物理执行计划验证生效 **`BroadcastHashJoin`**，消除跨节点 Shuffle；写入前使用 **`coalesce(1)`** 避免 HDFS 小文件膨胀。
-4. **Linux 生产级自动化运维与调度**
-   * 编写带 `set -euo pipefail` 严格防错头的 Bash 调度脚本，内置**磁盘使用率 > 90% 熔断保护**、带时间戳的 `tee` 双路日志、任务耗时统计与 7 天前旧归档自动清理，并支持 `crontab` 无人值守定时触发。
+| 模块 | 核心技术与算法 | 本地实测指标 / 工程保障 |
+| :--- | :--- | :--- |
+| **流式读写与并发清洗** (`src/python_stream_cleaner.py`) | 生成器 `yield` 防 OOM、预编译命名正则、`ProcessPoolExecutor` 1 万行分块批处理 | 23.7 万行文本清洗吞吐由 **9.6 万行/秒** 提升至 **34.0 万行/秒（3.57x）** |
+| **近似文本去重算法** (`src/near_dedup_simhash.py`) | 64 位确定性 `blake2b` SimHash + 海明距离 + **鸽巢原理 4 段倒排索引** | 纯查重阶段较 $O(N^2)$ 暴力法提速 **27.9x**，单测断言与暴力法结果 **100% 数学等价** |
+| **大模型语料质量打分** (`src/corpus_quality_scorer.py`) | 有效长度、UTF-8 乱码/控制符、行重复率、**n-gram 复读机退化检测**、模板黑名单 | 单篇 $O(L)$ 线性时间评估，输出 `0~100` 得分与可解释淘汰原因 |
+| **PySpark 三层数仓** (`src/spark_warehouse_layers.py`) | **ODS → DWD → DWS** 分层、`_corrupt_record` 死信隔离、`BroadcastHashJoin`、`percentile_approx` | 开启 **`dynamic` 动态分区覆写**，集成测试验证单日重跑零翻倍且历史分区无损 |
+| **Spark 调优与存储** (`src/spark_etl_pipeline.py`) | 两阶段加盐（Salting）治 80% 热点倾斜、`coalesce` 合并小文件、Parquet 分区存储 | 日志 Parquet 分区落地体积压缩 **~88%**（`8.2 MB → 964 KB`） |
+| **质量门禁与自动化运维** (`src/data_quality.py`, `scripts/`) | 零宽断言隐私泄露扫描、主键唯一性门禁、Bash 磁盘>90% 熔断、GitHub Actions CI | **18 项 `pytest` 单元/集成测试 + `ruff` 静态检查 + `bash -n` 语法校验** |
 
 ---
 
-## 三、 快速运行指南（Linux / WSL2 + `uv`）
+## 三、 项目目录结构
 
-### 环境要求
-* Ubuntu / Linux（WSL2 即可）
-* Java 17 (`openjdk-17-jre-headless`)
-* `uv`（现代 Python 环境管理工具）
-* Docker（可选，用于联动本地 5 节点 Hadoop HDFS 集群）
+```text
+distributed-data-cleaning-pipeline/
+├── .github/workflows/ci.yml            # GitHub Actions 自动化 CI（Ruff + Bash校验 + pytest）
+├── pyproject.toml                      # uv 现代项目配置（Python 3.12 + PySpark 3.5.5 + Pandas + Ruff + pytest）
+├── scripts/
+│   ├── run_daily_pipeline.sh           # 生产级每日调度脚本（支持 crontab 定时运行）
+│   └── sync_to_hdfs.sh                 # Docker Hadoop HDFS 数据上传与核验脚本
+├── src/
+│   ├── generate_data.py                # 多源脏数据生成器（TXT / JSONL / Excel）
+│   ├── python_stream_cleaner.py        # 单机流式清洗、JSONL死信隔离、Excel清洗与多进程压测
+│   ├── near_dedup_simhash.py           # SimHash + 鸽巢原理 4 段索引近似去重引擎
+│   ├── corpus_quality_scorer.py        # 大模型预训练语料多维启发式质量打分器
+│   ├── real_corpus_benchmark.py        # 大规模语料 tracemalloc 内存峰值与端到端压测脚本
+│   ├── spark_etl_pipeline.py           # PySpark 分布式清洗、Parquet 分区与加盐/广播调优
+│   ├── spark_warehouse_layers.py       # PySpark ODS -> DWD -> DWS 三层数仓与动态分区幂等覆写
+│   └── data_quality.py                 # 下游入库前数据质量门禁（Data Quality Gate）
+└── tests/                              # 覆盖清洗、质量门禁、SimHash、语料打分与Spark幂等的测试套件
+```
 
-### 一键运行步骤
+---
+
+## 四、 快速运行指南（Linux / WSL2 + `uv`）
 
 ```bash
-# 1. 初始化依赖环境（自动安装 Python 3.12 + PySpark 3.5.5 + Pandas + OpenPyXL）
+# 1. 一键同步环境与全部依赖（Python 3.12 + PySpark 3.5.5 + Pandas + Ruff + pytest）
 uv sync --default-index https://pypi.tuna.tsinghua.edu.cn/simple
 
-# 2. 生成全套多源模拟脏数据（TXT / JSONL / Excel）
-uv run src/generate_data.py
+# 2. 运行代码规范检查与全部单元/集成测试
+uv run ruff check src tests
+PYSPARK_PYTHON=.venv/bin/python uv run pytest -v
 
-# 3. 运行单机流式防 OOM + 多进程加速压测
-uv run src/python_stream_cleaner.py --workers 4
-
-# 4. 通过生产级 Bash 脚本一键触发 PySpark 分布式清洗、调优校验与自动归档
-chmod +x scripts/run_daily_pipeline.sh scripts/sync_to_hdfs.sh
+# 3. 一键运行端到端每日数据管道（生成数据 -> 清洗 -> PySpark -> 质量门禁 -> 归档）
+chmod +x scripts/*.sh
 ./scripts/run_daily_pipeline.sh
-```
 
-### 可选：同步原始数据与 Parquet 产物至 Docker Hadoop HDFS
-```bash
-./scripts/sync_to_hdfs.sh namenode
+# 4. 运行 PySpark 三层数仓与跨日动态分区幂等自验
+PYSPARK_PYTHON=.venv/bin/python uv run spark-submit \
+  --master "local[*]" --driver-memory 2g \
+  src/spark_warehouse_layers.py --verify-idempotency
+
+# 5. 运行大规模语料内存峰值 (tracemalloc) 与端到端清洗压测（支持 --input-file 接入外部真实开源 JSONL/TXT）
+uv run src/real_corpus_benchmark.py --generate-mb 50
 ```
